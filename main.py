@@ -12,21 +12,32 @@ race_input = 'Monaco'
 #year = int(input("Which year was it in?: "))
 year = 2025
 #driver = input("Which driver do you want to analyze? (first 3 letters e.g VER): ").upper().strip()
-driver = 'NOR'
+driver_1 = 'NOR'
+
+def format_laptime(lap_time):
+    total_seconds = lap_time.total_seconds()
+    minutes = int(total_seconds // 60)
+    seconds = total_seconds % 60
+    return f"{minutes}:{seconds:06.3f}"
 
 
 if action == 'q':
     session = fastf1.get_session(year, race_input, 'Q')
     session.load()
 
-    driver_laps = session.laps.pick_drivers(driver)
+    driver1_laps = session.laps.pick_drivers(driver_1)
 
-    if len(driver_laps) == 0:
-        print(f"No data found for driver code: '{driver}'. Check spelling or year.")
+    if len(driver1_laps) == 0:
+        print(f"No data found for driver code: '{driver_1}'. Check spelling or year.")
 
     else:
-        driver_fastest_lap = driver_laps.pick_fastest()
-        print(driver_fastest_lap['LapTime'].total_seconds())
-        print(driver_fastest_lap['Sector1Time'].total_seconds())
-        print(driver_fastest_lap['Sector2Time'].total_seconds())
-        print(driver_fastest_lap['Sector3Time'].total_seconds())
+        driver_fastest_lap = driver1_laps.pick_fastest()
+        driver1_fast_lap = format_laptime(driver_fastest_lap['LapTime'])
+        driver1_sector1 = driver_fastest_lap['Sector1Time'].total_seconds()
+        driver1_sector2 = driver_fastest_lap['Sector2Time'].total_seconds()
+        driver1_sector3 = driver_fastest_lap['Sector3Time'].total_seconds()
+
+        print(driver1_fast_lap)
+        print(driver1_sector1)
+        print(driver1_sector2)
+        print(driver1_sector3)
