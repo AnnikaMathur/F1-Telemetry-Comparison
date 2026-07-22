@@ -5,16 +5,16 @@ fastf1.logger.set_log_level('WARNING')
 fastf1.Cache.enable_cache('cache')
     
 
-#action = input("Would you like to analyze a qualifying lap or a race lap? (q/r): ").lower().strip()
-action = 'q'
-#race_input = input("Which race do you want to analyze? : ").strip()
-race_input = 'Monaco'
-#year = int(input("Which year was it in?: "))
-year = 2025
-#driver_1 = input("Which driver do you want to analyze? (first 3 letters e.g VER): ").upper().strip()
-#driver_2 = input(f"Which driver do you want to compare {driver_1} to analyze? (first 3 letters e.g VER): ").upper().strip()
-driver_1 = 'NOR'
-driver_2 = 'VER'
+action = input("Would you like to analyze a qualifying lap or a race lap? (q/r): ").lower().strip()
+#action = 'q'
+race_input = input("Which race do you want to analyze? : ").strip()
+#race_input = 'Monaco'
+year = int(input("Which year was it in?: "))
+#year = 2025
+driver_1 = input("Which driver do you want to analyze? (first 3 letters e.g VER): ").upper().strip()
+driver_2 = input(f"Which driver do you want to compare {driver_1} to? (first 3 letters e.g VER): ").upper().strip()
+#driver_1 = 'NOR'
+#driver_2 = 'VER'
 driver_1_list = []
 driver_2_list = []
 
@@ -31,6 +31,32 @@ def format_laptime(total_seconds):
     minutes = int(total_seconds // 60)
     seconds = total_seconds % 60
     return f"{minutes}:{seconds:06.3f}"
+
+def format_diff(diff):
+    if diff > 0:
+        sign = "+"
+    else:
+        sign = ""
+    return f"{sign}{diff:.3f}"
+
+def print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences):
+    headers = ["LapTime", "Sector1", "Sector2", "Sector3"]
+
+    print(f"\n{'':6}" + "".join(f"{h:>10}" for h in headers))
+
+    print(f"{driver_2:6}{format_laptime(driver_2_list[0]):>10}"
+          f"{driver_2_list[1]:>10.3f}{driver_2_list[2]:>10.3f}{driver_2_list[3]:>10.3f}")
+    
+    
+
+    print(f"{'Diff':6}" + "".join(f"{format_diff(d):>10}" for d in time_differences))
+
+    print(f"{driver_1:6}{format_laptime(driver_1_list[0]):>10}"
+          f"{driver_1_list[1]:>10.3f}{driver_1_list[2]:>10.3f}{driver_1_list[3]:>10.3f}")
+    
+    
+    print("")
+
 
 
 if action == 'q':
@@ -65,9 +91,7 @@ if action == 'q':
         driver_1_list = [driver1_fast_lap, driver1_sector1, driver1_sector2, driver1_sector3]
         driver_2_list = [driver2_fast_lap, driver2_sector1, driver2_sector2, driver2_sector3]
 
-        print(driver_1_list)
-        print(driver_2_list)
 
         time_differences = compare_lap_times(driver_1_list, driver_2_list)
-        print("")
-        print(time_differences)
+   
+        print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences)
