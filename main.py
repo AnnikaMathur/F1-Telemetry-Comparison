@@ -1,10 +1,15 @@
 import fastf1
 import pandas as pd
+import matplotlib.pyplot as plt
+import fastf1.plotting
 
 fastf1.logger.set_log_level('WARNING')
 fastf1.Cache.enable_cache('cache')
-    
+fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 
+    
+print("Welcome to the F1 Telemetry Comparison Tool!")
+print("---------------------------------------------")
 action = input("Would you like to analyze a qualifying lap or a race lap? (q/r): ").lower().strip()
 #action = 'q'
 race_input = input("Which race do you want to analyze? : ").strip()
@@ -66,6 +71,8 @@ if action == 'q':
     driver1_laps = session.laps.pick_drivers(driver_1)
     driver2_laps = session.laps.pick_drivers(driver_2)
 
+   
+
     if len(driver1_laps) == 0:
         print(f"No data found for driver code: '{driver_1}'. Check spelling or year.")
 
@@ -95,3 +102,18 @@ if action == 'q':
         time_differences = compare_lap_times(driver_1_list, driver_2_list)
    
         print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences)
+
+        driver1_tel = driver1_fastest_lap.get_car_data().add_distance()
+        driver2_tel = driver2_fastest_lap.get_car_data().add_distance()
+        fig, ax = plt.subplots()
+        ax.plot(driver1_tel['Distance'], driver1_tel['Speed'], color='#0db81b', label=driver_1)
+        ax.plot(driver2_tel['Distance'], driver2_tel['Speed'], color='#b80d16', label=driver_2)
+
+        ax.set_xlabel('Distance in m')
+        ax.set_ylabel('Speed in km/h')
+        ax.legend()
+        plt.suptitle(f"Fastest Lap Comparison \n "
+                     f"{session.event['EventName']} {session.event.year} Qualifying")
+
+        plt.show()
+        
