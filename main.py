@@ -10,16 +10,16 @@ fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
     
 print("Welcome to the F1 Telemetry Comparison Tool!")
 print("---------------------------------------------")
-action = input("Would you like to analyze a qualifying lap or a race lap? (q/r): ").lower().strip()
-#action = 'q'
-race_input = input("Which race do you want to analyze? : ").strip()
-#race_input = 'Monaco'
-year = int(input("Which year was it in?: "))
-#year = 2025
-driver_1 = input("Which driver do you want to analyze? (first 3 letters e.g VER): ").upper().strip()
-driver_2 = input(f"Which driver do you want to compare {driver_1} to? (first 3 letters e.g VER): ").upper().strip()
-#driver_1 = 'NOR'
-#driver_2 = 'VER'
+#action = input("Would you like to analyze a qualifying lap or a race lap? (q/r): ").lower().strip()
+action = 'r'
+#race_input = input("Which race do you want to analyze? : ").strip()
+race_input = 'Hungary'
+#year = int(input("Which year was it in?: "))
+year = 2026
+#driver_1 = input("Which driver do you want to analyze? (first 3 letters e.g VER): ").upper().strip()
+#driver_2 = input(f"Which driver do you want to compare {driver_1} to? (first 3 letters e.g VER): ").upper().strip()
+driver_1 = 'ANT'
+driver_2 = 'RUS'
 driver_1_list = []
 driver_2_list = []
 
@@ -53,7 +53,6 @@ def print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, tim
           f"{driver_2_list[1]:>10.3f}{driver_2_list[2]:>10.3f}{driver_2_list[3]:>10.3f}")
     
     
-
     print(f"{'Diff':6}" + "".join(f"{format_diff(d):>10}" for d in time_differences))
 
     print(f"{driver_1:6}{format_laptime(driver_1_list[0]):>10}"
@@ -71,7 +70,6 @@ if action == 'q':
     driver1_laps = session.laps.pick_drivers(driver_1)
     driver2_laps = session.laps.pick_drivers(driver_2)
 
-   
 
     if len(driver1_laps) == 0:
         print(f"No data found for driver code: '{driver_1}'. Check spelling or year.")
@@ -116,4 +114,26 @@ if action == 'q':
                      f"{session.event['EventName']} {session.event.year} Qualifying")
 
         plt.show()
-        
+
+
+
+elif action == 'r':
+    session = fastf1.get_session(year, race_input, 'R')
+    session.load()
+
+    driver1_laps = session.laps.pick_drivers(driver_1)
+    driver2_laps = session.laps.pick_drivers(driver_2)
+    print(driver1_laps)
+    fig, ax = plt.subplots()
+    lap_seconds_driver1 = driver1_laps["LapTime"]
+    lap_seconds_driver2 = driver2_laps["LapTime"]
+    ax.plot(driver1_laps['LapNumber'], lap_seconds_driver1, color='#0db81b', label=driver_1)
+    ax.plot(driver2_laps['LapNumber'], lap_seconds_driver2, color='#b80d16', label=driver_2)
+
+    ax.set_xlabel('Lap Number')
+    ax.set_ylabel('Lap Time')
+    ax.legend()
+    plt.suptitle(f"Race Comparison \n "
+            f"{session.event['EventName']} {session.event.year} Race")
+
+    plt.show()
