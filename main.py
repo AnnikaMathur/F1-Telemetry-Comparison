@@ -3,24 +3,33 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 import fastf1.plotting
+import streamlit as st
+
 
 fastf1.logger.set_log_level('WARNING')
 fastf1.Cache.enable_cache('cache')
 fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 
-    
-print("Welcome to the F1 Telemetry Comparison Tool!")
-print("---------------------------------------------")
+st.markdown(
+    "<h1 style='color: #a85632; font-family: Courier New; font-size: 32px; white-space: nowrap;'>Welcome to the F1 Telemetry Comparison Tool!</h1>",
+    unsafe_allow_html=True
+)
+st.divider()
+action = st.radio("Would you like to analyze a qualifying lap or a race lap?", ('Qualifying', 'Race'))
 #action = input("Would you like to analyze a qualifying lap or a race lap? (q/r): ").lower().strip()
-action = 'r'
+#action = 'r'
+race_input = st.text_input("Which race do you want to analyze?")
 #race_input = input("Which race do you want to analyze? : ").strip()
-race_input = 'Monaco'
+#race_input = 'Hungary'
+year = st.number_input("Which year was it in?", min_value=1950, max_value=2026, value=2026)
 #year = int(input("Which year was it in?: "))
-year = 2025
+#year = 2026
+driver_1 = st.text_input("Which driver do you want to analyze? (first 3 letters e.g VER):").upper().strip()
+driver_2 = st.text_input(f"Who is the second driver? (first 3 letters e.g VER):").upper().strip()
 #driver_1 = input("Which driver do you want to analyze? (first 3 letters e.g VER): ").upper().strip()
 #driver_2 = input(f"Which driver do you want to compare {driver_1} to? (first 3 letters e.g VER): ").upper().strip()
-driver_1 = 'NOR'
-driver_2 = 'PIA'
+#driver_1 = 'ANT'
+#driver_2 = 'RUS'
 driver_1_list = []
 driver_2_list = []
 
@@ -138,20 +147,33 @@ elif action == 'r':
 
     for index, pit_lap in driver1_pit_laps.iterrows():
         ax.axvline(x=int(pit_lap['LapNumber']), color="#104D15", linestyle='--')
-        next_lap_1 = driver1_laps.loc[index + 2]
-        ax.axvline(x=int(next_lap_1['LapNumber']), color="#104D15", linestyle='--')
-        plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_1['LapNumber']), color="#217D28", alpha=0.3)
+    
+        pos = driver1_laps.index.get_loc(index)  
+        if pos + 1 < len(driver1_laps): 
+            next_lap_1 = driver1_laps.iloc[pos + 2]
+            ax.axvline(x=int(next_lap_1['LapNumber']), color="#104D15", linestyle='--')
+            plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_1['LapNumber']), color="#217D28", alpha=0.3)
+        else:
+            plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(pit_lap['LapNumber']) + 1, color="#217D28", alpha=0.3)
 
     for index, pit_lap in driver2_pit_laps.iterrows():
         ax.axvline(x=int(pit_lap['LapNumber']), color="#c82f37", linestyle='--')
-        next_lap_2 = driver2_laps.loc[index + 2]
-        ax.axvline(x=int(next_lap_2['LapNumber']), color="#c82f37", linestyle='--')
-        plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_2['LapNumber']), color="#c82f37", alpha=0.3)
+    
+        pos = driver2_laps.index.get_loc(index)
+        if pos + 1 < len(driver2_laps):
+            next_lap_2 = driver2_laps.iloc[pos + 1]
+            ax.axvline(x=int(next_lap_2['LapNumber']), color="#c82f37", linestyle='--')
+            plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_2['LapNumber']), color="#c82f37", alpha=0.3)
+        else:
+            plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(pit_lap['LapNumber']) + 1, color="#c82f37", alpha=0.3)
+    
 
+    
     ax.set_xlabel('Lap Number')
     ax.set_ylabel('Lap Time')
     pit_patch_1 = Patch(color="#217D28", alpha=0.3, label=f'{driver_1} Pit Stop')
     pit_patch_2 = Patch(color="#c82f37", alpha=0.3, label=f'{driver_2} Pit Stop')
+
     handles, labels = ax.get_legend_handles_labels()
     ax.legend(handles=handles + [pit_patch_1, pit_patch_2])
     plt.suptitle(f"Race Comparison \n "
