@@ -10,35 +10,33 @@ fastf1.logger.set_log_level('WARNING')
 fastf1.Cache.enable_cache('cache')
 fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 
+st.set_page_config(layout="wide")
 
 
-st.markdown(
-    "<h1 style='color: #a61c1c; font-family: Courier New; font-size: 32px; white-space: nowrap;'>Welcome to the F1 Telemetry Comparison Tool!</h1>",
+
+__,input_col, _ = st.columns([1, 3, 1])
+
+with input_col:
+
+    st.markdown(
+    "<h1 style='color: #a61c1c; font-family: Courier New; font-size: 32px; white-space: nowrap;'>Welcome to F1 Telemetry Comparison!</h1>",
     unsafe_allow_html=True
-)
-st.divider()
-action = st.radio("Would you like to analyze a qualifying lap or a race lap?", ('Qualifying', 'Race'), horizontal=True)
-#action = input("Would you like to analyze a qualifying lap or a race lap? (q/r): ").lower().strip()
-#action = 'r'
-race_input = st.text_input("Which race do you want to analyze?")
-#race_input = input("Which race do you want to analyze? : ").strip()
-#race_input = 'Hungary'
-year = st.number_input("Which year was it in?", min_value=2021, max_value=2026, value=2026)
-#year = int(input("Which year was it in?: "))
-#year = 2026
+    )
+    st.divider()
+    action = st.radio("Would you like to analyze a qualifying lap or a race lap?", ('Qualifying', 'Race'), horizontal=True)
+    race_input = st.text_input("Which race do you want to analyze?")
+    year = st.number_input("Which year was it in?", min_value=2021, max_value=2026, value=2026)
 
-col1, col2 = st.columns(2)
-with col1:
-    driver_1 = st.text_input("Driver 1 (e.g. VER)")
-with col2:
-    driver_2 = st.text_input("Driver 2 (e.g. VER)")
+    col1, col2 = st.columns(2)
+    with col1:
+        driver_1 = st.text_input("Driver 1 (e.g. VER)")
+    with col2:
+        driver_2 = st.text_input("Driver 2 (e.g. VER)")
 
-#driver_1 = st.text_input("Which driver do you want to analyze? (first 3 letters e.g VER):").upper().strip()
-#driver_2 = st.text_input(f"Who is the second driver? (first 3 letters e.g VER):").upper().strip()
-#driver_1 = input("Which driver do you want to analyze? (first 3 letters e.g VER): ").upper().strip()
-#driver_2 = input(f"Which driver do you want to compare {driver_1} to? (first 3 letters e.g VER): ").upper().strip()
-#driver_1 = 'ANT'
-#driver_2 = 'RUS'
+    compare_clicked = st.button("Compare")
+
+
+
 driver_1_list = []
 driver_2_list = []
 
@@ -63,24 +61,7 @@ def format_diff(diff):
         sign = ""
     return f"{sign}{diff:.3f}"
 
-#def print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences):
-    
-    '''headers = ["LapTime", "Sector1", "Sector2", "Sector3"]
 
-    st.text(f"\n{'':6}" + "".join(f"{h:>10}" for h in headers))
-
-    st.text(f"{driver_2:6}{format_laptime(driver_2_list[0]):>10}"
-          f"{driver_2_list[1]:>10.3f}{driver_2_list[2]:>10.3f}{driver_2_list[3]:>10.3f}")
-
-
-    st.text(f"{'Diff':6}" + "".join(f"{format_diff(d):>10}" for d in time_differences))
-
-    st.text(f"{driver_1:6}{format_laptime(driver_1_list[0]):>10}"
-          f"{driver_1_list[1]:>10.3f}{driver_1_list[2]:>10.3f}{driver_1_list[3]:>10.3f}")
-
-
-    st.text("")'''
-    import pandas as pd
 
 def print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences):
     headers = ["Lap Time", "Sector 1", "Sector 2", "Sector 3"]
@@ -113,7 +94,7 @@ def load_session_data(year, race_input, session_type):
     session.load(weather=False, messages=False)
     return session
 
-if st.button("Compare"):
+if compare_clicked:
 
     if action == 'Qualifying':
 
@@ -151,7 +132,7 @@ if st.button("Compare"):
 
             time_differences = compare_lap_times(driver_1_list, driver_2_list)
     
-            print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences)
+            
 
             driver1_tel = driver1_fastest_lap.get_car_data().add_distance()
             driver2_tel = driver2_fastest_lap.get_car_data().add_distance()
@@ -165,7 +146,20 @@ if st.button("Compare"):
             plt.suptitle(f"Fastest Lap Comparison \n "
                         f"{session.event['EventName']} {session.event.year} Qualifying")
 
-            st.pyplot(fig)
+            col_left, col_middle, col_right = st.columns([1, 2, 1])
+
+            with col_left:
+                st.image(f"images/{driver_1}.png", use_container_width=True)
+            
+            with col_middle:
+                print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences)
+                st.pyplot(fig)
+            
+            with col_right:
+                st.image(f"images/{driver_2}.png", use_container_width=True)
+
+
+
 
     elif action == 'Race':
         with st.spinner(f"Loading {race_input} {year} race data..."):
@@ -218,5 +212,17 @@ if st.button("Compare"):
         ax.legend(handles=handles + [pit_patch_1, pit_patch_2])
         plt.suptitle(f"Race Comparison \n "
                 f"{session.event['EventName']} {session.event.year} Race")
-        st.pyplot(fig)
+        
+        col_left, col_middle, col_right = st.columns([1, 4, 1])
+
+        with col_left:
+            st.image(f"images/{driver_1}.png", use_container_width=True)
+            pass
+            
+        with col_middle:
+            st.pyplot(fig)
+            
+        with col_right:
+            pass
+            st.image(f"images/{driver_2}.png", use_container_width=True)
 
