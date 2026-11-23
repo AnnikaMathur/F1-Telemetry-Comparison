@@ -14,7 +14,7 @@ st.set_page_config(layout="wide")
 
 
 
-__,input_col, _ = st.columns([1, 3, 1])
+__,input_col, _ = st.columns([1,3, 1])
 
 with input_col:
 
@@ -39,6 +39,38 @@ with input_col:
 
 driver_1_list = []
 driver_2_list = []
+available_races = {2026:{"Bahrain Grand Prix":["Qualifying"],
+                         "Italian Grand Prix":["Qualifying"],
+                         "Hungarian Grand Prix":["Race", "Qualifying"],
+                         "Belgian Grand Prix":["Race", "Qualifying"],
+                         "British Grand Prix":["Race", "Qualifying"],
+                         "Austrian Grand Prix":["Qualifying"],
+                         "Monaco Grand Prix":["Race", "Qualifying"],
+                         "Canadian Grand Prix":["Qualifying"],
+                         "Australian Grand Prix":["Qualifying"]
+                         },
+                         
+                   2025:{"Abu Dhabi Grand Prix": ["Race"],
+                         "Hungarian Grand Prix": ["Race"],
+                         "British Grand Prix": ["Qualifying"],
+                         "Monaco Grand Prix": ["Race", "Qualifying"]
+                         },
+
+                   2024:{"British Grand Prix": ["Race", "Qualifying"],
+                         "Monaco Grand Prix": ["Race", "Qualifying"]
+                         },
+
+                   2023:{"Azerbaijan Grand Prix": ["Race"]},
+
+                   2022:{"Abu Dhabi Grand Prix": ["Race"],
+                         "Monaco Grand Prix": ["Qualifying"]
+                         },
+
+                   2021:{"British Grand Prix": ["Race", "Qualifying"],
+                         "Monaco Grand Prix": ["Qualifying"]
+                         }
+                   }
+
 
 def compare_lap_times (t1,t2):
     lap_time_diff = t1[0] - t2[0]
