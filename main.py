@@ -13,30 +13,6 @@ fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 st.set_page_config(layout="wide")
 
 
-
-__,input_col, _ = st.columns([1,3, 1])
-
-with input_col:
-
-    st.markdown(
-    "<h1 style='color: #a61c1c; font-family: Courier New; font-size: 32px; white-space: nowrap;'>Welcome to F1 Telemetry Comparison!</h1>",
-    unsafe_allow_html=True
-    )
-    st.divider()
-    action = st.radio("Would you like to analyze a qualifying lap or a race lap?", ('Qualifying', 'Race'), horizontal=True)
-    race_input = st.text_input("Which race do you want to analyze?")
-    year = st.number_input("Which year was it in?", min_value=2021, max_value=2026, value=2026)
-
-    col1, col2 = st.columns(2)
-    with col1:
-        driver_1 = st.text_input("Driver 1 (e.g. VER)")
-    with col2:
-        driver_2 = st.text_input("Driver 2 (e.g. VER)")
-
-    compare_clicked = st.button("Compare")
-
-
-
 driver_1_list = []
 driver_2_list = []
 available_races = {2026:{"Bahrain Grand Prix":["Qualifying"],
@@ -71,6 +47,8 @@ available_races = {2026:{"Bahrain Grand Prix":["Qualifying"],
                          }
                    }
 
+
+#define functions
 
 def compare_lap_times (t1,t2):
     lap_time_diff = t1[0] - t2[0]
@@ -125,6 +103,125 @@ def load_session_data(year, race_input, session_type):
     session = fastf1.get_session(year, race_input, session_type)
     session.load(weather=False, messages=False)
     return session
+
+
+__, title_col, _ = st.columns([1, 3, 1])
+with title_col:
+    st.markdown(
+    "<h1 style='color: #a61c1c; font-family: Courier New; font-size: 32px; white-space: nowrap;'>Welcome to F1 Telemetry Comparison!</h1>",
+    unsafe_allow_html=True
+    )
+    
+
+race_tab, qualifying_tab = st.tabs(["**Race**", "**Qualifying**"])
+
+
+with race_tab:
+
+    __,input_col, _ = st.columns([1,3, 1])
+
+    with input_col:
+        action = "Race"
+
+        # user selects year
+        year = st.selectbox("Year", list(available_races.keys()))
+        
+        #user selects race - the available_races dictionary is searched to find suitable sessions which have data for races
+        list_of_options = []
+        for available_race in available_races[year].keys():
+            if action in available_races[year][available_race]:
+                list_of_options.append(available_race)
+        race_input = st.selectbox("Race", list_of_options)
+
+        # user selects drivers
+        col1, col2 = st.columns(2)
+        with col1:
+            driver_1 = st.text_input("Driver 1 (e.g. VER)")
+        with col2:
+            driver_2 = st.text_input("Driver 2 (e.g. NOR)")
+        
+        compare_clicked = st.button("Compare")
+
+    if compare_clicked:
+
+        with st.spinner(f"Loading {race_input} {year} race data..."):
+            session = load_session_data(year, race_input, 'R')
+
+        #loads driver's laps
+        driver1_laps = session.laps.pick_drivers(driver_1)
+        driver2_laps = session.laps.pick_drivers(driver_2)
+        #loads driver's pit stops
+        driver1_pit_laps = driver1_laps[driver1_laps['PitInTime'].notna()]
+        driver2_pit_laps = driver2_laps[driver2_laps['PitInTime'].notna()]
+            
+        fig, ax = plt.subplots(figsize=(14, 6))
+
+        #gets laptime for each driver
+        lap_seconds_driver1 = driver1_laps["LapTime"]
+        lap_seconds_driver2 = driver2_laps["LapTime"]
+
+        #plots lap num vs lap time
+        ax.plot(driver1_laps['LapNumber'], lap_seconds_driver1, color='#0db81b', label=driver_1)
+        ax.plot(driver2_laps['LapNumber'], lap_seconds_driver2, color='#b80d16', label=driver_2)
+
+        #plots driver 1 pit stop
+        for index, pit_lap in driver1_pit_laps.iterrows():
+            ax.axvline(x=int(pit_lap['LapNumber']), color="#104D15", linestyle='--')
+            
+            pos = driver1_laps.index.get_loc(index)  
+            if pos + 1 < len(driver1_laps): 
+                next_lap_1 = driver1_laps.iloc[pos + 1]
+                ax.axvline(x=int(next_lap_1['LapNumber']), color="#104D15", linestyle='--')
+                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_1['LapNumber']), color="#217D28", alpha=0.3)
+            else:
+                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(pit_lap['LapNumber']) + 1, color="#217D28", alpha=0.3)
+
+        #plots driver 2 pit stop
+        for index, pit_lap in driver2_pit_laps.iterrows():
+            ax.axvline(x=int(pit_lap['LapNumber']), color="#c82f37", linestyle='--')
+            
+            pos = driver2_laps.index.get_loc(index)
+            if pos + 1 < len(driver2_laps):
+                next_lap_2 = driver2_laps.iloc[pos + 1]
+                ax.axvline(x=int(next_lap_2['LapNumber']), color="#c82f37", linestyle='--')
+                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_2['LapNumber']), color="#c82f37", alpha=0.3)
+            else:
+                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(pit_lap['LapNumber']) + 1, color="#c82f37", alpha=0.3)
+            
+
+            
+        ax.set_xlabel('Lap Number')
+        ax.set_ylabel('Lap Time')
+        pit_patch_1 = Patch(color="#217D28", alpha=0.3, label=f'{driver_1} Pit Stop')
+        pit_patch_2 = Patch(color="#c82f37", alpha=0.3, label=f'{driver_2} Pit Stop')
+
+        handles, labels = ax.get_legend_handles_labels()
+        ax.legend(handles=handles + [pit_patch_1, pit_patch_2])
+        plt.suptitle(f"Race Comparison \n "
+                f"{session.event['EventName']} {session.event.year} Race")
+            
+        col_left, col_middle, col_right = st.columns([1, 4, 1])
+
+        #driver pics
+        with col_left:
+            st.image(f"images/{driver_1}.png", use_container_width=True)
+            pass
+                
+        with col_middle:
+            st.pyplot(fig)
+                
+        with col_right:
+            pass
+            st.image(f"images/{driver_2}.png", use_container_width=True)
+
+        
+
+
+
+
+
+
+
 
 if compare_clicked:
 
@@ -193,68 +290,4 @@ if compare_clicked:
 
 
 
-    elif action == 'Race':
-        with st.spinner(f"Loading {race_input} {year} race data..."):
-            session = load_session_data(year, race_input, 'R')
-
-        driver1_laps = session.laps.pick_drivers(driver_1)
-        driver2_laps = session.laps.pick_drivers(driver_2)
-
-        driver1_pit_laps = driver1_laps[driver1_laps['PitInTime'].notna()]
-        driver2_pit_laps = driver2_laps[driver2_laps['PitInTime'].notna()]
-        
-        fig, ax = plt.subplots(figsize=(14, 6))
-
-        lap_seconds_driver1 = driver1_laps["LapTime"]
-        lap_seconds_driver2 = driver2_laps["LapTime"]
-
-        ax.plot(driver1_laps['LapNumber'], lap_seconds_driver1, color='#0db81b', label=driver_1)
-        ax.plot(driver2_laps['LapNumber'], lap_seconds_driver2, color='#b80d16', label=driver_2)
-
-        for index, pit_lap in driver1_pit_laps.iterrows():
-            ax.axvline(x=int(pit_lap['LapNumber']), color="#104D15", linestyle='--')
-        
-            pos = driver1_laps.index.get_loc(index)  
-            if pos + 1 < len(driver1_laps): 
-                next_lap_1 = driver1_laps.iloc[pos + 2]
-                ax.axvline(x=int(next_lap_1['LapNumber']), color="#104D15", linestyle='--')
-                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_1['LapNumber']), color="#217D28", alpha=0.3)
-            else:
-                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(pit_lap['LapNumber']) + 1, color="#217D28", alpha=0.3)
-
-        for index, pit_lap in driver2_pit_laps.iterrows():
-            ax.axvline(x=int(pit_lap['LapNumber']), color="#c82f37", linestyle='--')
-        
-            pos = driver2_laps.index.get_loc(index)
-            if pos + 1 < len(driver2_laps):
-                next_lap_2 = driver2_laps.iloc[pos + 1]
-                ax.axvline(x=int(next_lap_2['LapNumber']), color="#c82f37", linestyle='--')
-                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_2['LapNumber']), color="#c82f37", alpha=0.3)
-            else:
-                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(pit_lap['LapNumber']) + 1, color="#c82f37", alpha=0.3)
-        
-
-        
-        ax.set_xlabel('Lap Number')
-        ax.set_ylabel('Lap Time')
-        pit_patch_1 = Patch(color="#217D28", alpha=0.3, label=f'{driver_1} Pit Stop')
-        pit_patch_2 = Patch(color="#c82f37", alpha=0.3, label=f'{driver_2} Pit Stop')
-
-        handles, labels = ax.get_legend_handles_labels()
-        ax.legend(handles=handles + [pit_patch_1, pit_patch_2])
-        plt.suptitle(f"Race Comparison \n "
-                f"{session.event['EventName']} {session.event.year} Race")
-        
-        col_left, col_middle, col_right = st.columns([1, 4, 1])
-
-        with col_left:
-            st.image(f"images/{driver_1}.png", use_container_width=True)
-            pass
-            
-        with col_middle:
-            st.pyplot(fig)
-            
-        with col_right:
-            pass
-            st.image(f"images/{driver_2}.png", use_container_width=True)
-
+    
