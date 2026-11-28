@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 import fastf1.plotting
 import streamlit as st
+from fastf1.ergast import Ergast
 
 
 fastf1.logger.set_log_level('WARNING')
@@ -104,6 +105,12 @@ def load_session_data(year, race_input, session_type):
     session.load(weather=False, messages=False)
     return session
 
+@st.cache_data(ttl=3600)
+def get_driver_standings(year):
+    ergast = Ergast()                                   
+    standings = ergast.get_driver_standings(season=year, round="last")
+    return standings.content[0]                 
+
 
 __, title_col, _ = st.columns([1, 3, 1])
 with title_col:
@@ -113,7 +120,7 @@ with title_col:
     )
     
 
-race_tab, qualifying_tab = st.tabs(["**Race**", "**Qualifying**"])
+race_tab, qualifying_tab, drivers_standings_tab = st.tabs(["**Compare 2 drivers' races**", "**Compare 2 Drivers' qualifying**", "**View current driver's standings**"])
 
 #race tab
 
@@ -315,6 +322,12 @@ with qualifying_tab:
                     st.image(f"images/{driver_2}.png", use_container_width=True)
 
 
-
-
-    
+#standings tab
+with drivers_standings_tab:
+    __, input_col, _ = st.columns([1,3, 1])
+    with input_col:
+        year_input = st.number_input("Enter year", min_value=2015, max_value=2025)
+        get_standings = st.button("Get Standings")
+        if get_standings:
+            df = get_driver_standings(year_input)
+            st.dataframe(df[["position","driverCode", "points","constructorNames"]])
