@@ -98,6 +98,12 @@ def print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, tim
     styled = df.style.apply(color_rows, axis=1)
     st.dataframe(styled, use_container_width=True)
 
+def format_position(p):
+    if pd.isna(p):
+        return "-"
+    else:
+        return(str(int(p)))
+
 
 @st.cache_data
 def load_session_data(year, race_input, session_type):
@@ -326,8 +332,62 @@ with qualifying_tab:
 with drivers_standings_tab:
     __, input_col, _ = st.columns([1,3, 1])
     with input_col:
-        year_input = st.number_input("Enter year", min_value=2015, max_value=2025)
+        # input for year and button
+        year_input = st.number_input("Enter year", min_value=2015, max_value=2026)
         get_standings = st.button("Get Standings")
+
+        #when button clicked
         if get_standings:
-            df = get_driver_standings(year_input)
-            st.dataframe(df[["position","driverCode", "points","constructorNames"]])
+
+            #dataframe with all data
+            df_raw = get_driver_standings(year_input)
+            #dataframe with data we need
+            df = df_raw[["position","driverCode", "points","constructorNames"]]
+            #columns for table
+            columns = ["Position", "Driver", "Points", "Constructor"]
+
+            #the position, points and constructor names data is formatted so that it doesnt look weird in the table :)
+            df["position"] = df["position"].apply(format_position)
+            df['points'] = df['points'].apply(lambda p: f"{p:g}")
+            df['constructorNames'] = df['constructorNames'].apply(lambda names: ", ".join(names))
+            print(df)
+
+            #table obv
+            fig, ax = plt.subplots(figsize=(8,6))
+            ax.axis('off')
+            tbl = ax.table(
+                cellText=df.values,
+                colLabels=columns,
+                loc='center',
+                cellLoc='center',
+                colColours=["#ce2f2f"] * len(columns)
+            )
+
+            #text formatting
+
+            for (row, col), cell in tbl.get_celld().items():
+                
+                if row == 0:
+                    cell.set_text_props(
+                        color="white",
+                        weight="bold"
+                    )
+                    cell.set_facecolor("#ce2f2f")
+                    cell.set_edgecolor("#1e1e1e")
+
+                
+                else:
+                    if row % 2:
+                        cell.set_facecolor("#292929")
+                    else:
+                        cell.set_facecolor("#202020")
+            
+                    cell.set_text_props(color="white")
+                    cell.set_edgecolor("#383838")
+
+            tbl.auto_set_font_size(False)
+            tbl.set_fontsize(11)
+            tbl.scale(1, 1.6)
+
+            st.pyplot(fig)
+
