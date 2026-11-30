@@ -115,7 +115,14 @@ def load_session_data(year, race_input, session_type):
 def get_driver_standings(year):
     ergast = Ergast()                                   
     standings = ergast.get_driver_standings(season=year, round="last")
+    return standings.content[0]        
+
+@st.cache_data(ttl=3600)
+def get_constructor_standings(year):
+    ergast = Ergast()                                   
+    standings = ergast.get_constructor_standings(season=year, round="last")
     return standings.content[0]                 
+
 
 
 __, title_col, _ = st.columns([1, 3, 1])
@@ -126,7 +133,7 @@ with title_col:
     )
     
 
-race_tab, qualifying_tab, drivers_standings_tab = st.tabs(["**Compare 2 drivers' races**", "**Compare 2 Drivers' qualifying**", "**View current driver's standings**"])
+race_tab, qualifying_tab, drivers_standings_tab, constructors_standings_tab = st.tabs(["**Compare 2 drivers' races**", "**Compare 2 Drivers' qualifying**", "**View drivers' standings of any year**", "**View constructors' standings of any year**"])
 
 #race tab
 
@@ -333,8 +340,8 @@ with drivers_standings_tab:
     __, input_col, _ = st.columns([1,3, 1])
     with input_col:
         # input for year and button
-        year_input = st.number_input("Enter year", min_value=2015, max_value=2026)
-        get_standings = st.button("Get Standings")
+        year_input = st.number_input("Enter year", min_value=2015, max_value=2026, key="driver")
+        get_standings = st.button("Get Standings", key="driver_standings")
 
         #when button clicked
         if get_standings:
@@ -375,7 +382,76 @@ with drivers_standings_tab:
                     cell.set_facecolor("#ce2f2f")
                     cell.set_edgecolor("#1e1e1e")
 
+                elif row == 1:
+                    cell.set_facecolor("#2b2618")
+                    cell.set_text_props(color="#E6B94D", weight="bold")
+                    cell.set_edgecolor("#383838")
+
                 
+                else:
+                    if row % 2:
+                        cell.set_facecolor("#292929")
+                    else:
+                        cell.set_facecolor("#202020")
+            
+                    cell.set_text_props(color="white")
+                    cell.set_edgecolor("#383838")
+
+            tbl.auto_set_font_size(False)
+            tbl.set_fontsize(11)
+            tbl.scale(1, 1.6)
+
+            st.pyplot(fig)
+
+#constructors tab
+with constructors_standings_tab:    
+    __, input_col, _ = st.columns([1,3, 1])
+    with input_col:
+        # input for year and button
+        year_input_constructor = st.number_input("Enter year", min_value=2015, max_value=2026, key = "constructor")
+        get_standings_constructor = st.button("Get Standings", key="constructor_standings")
+
+        #when button clicked
+        if get_standings_constructor:
+
+            #dataframe with all data
+            df_raw = get_constructor_standings(year_input)
+            #dataframe with data we need
+            df = df_raw[["positionText","points","constructorName"]]
+            #columns for table
+            columns = ["Position", "Points", "Constructor"]
+
+            #format points
+            df['points'] = df['points'].apply(lambda p: f"{p:g}")
+
+            #table obv
+            fig, ax = plt.subplots(figsize=(6.4, 3))
+            ax.axis('off')
+            tbl = ax.table(
+                cellText=df.values,
+                colLabels=columns,
+                loc='center',
+                cellLoc='center',
+                colColours=["#ce2f2f"] * len(columns)
+            )
+
+            #text formatting
+
+            for (row, col), cell in tbl.get_celld().items():
+                
+                if row == 0:
+                    cell.set_text_props(
+                        color="white",
+                        weight="bold"
+                    )
+                    cell.set_facecolor("#ce2f2f")
+                    cell.set_edgecolor("#1e1e1e")
+                
+                elif row == 1:
+                    cell.set_facecolor("#2b2618")
+                    cell.set_text_props(color="#E6B94D", weight="bold")
+                    cell.set_edgecolor("#383838")
+
                 else:
                     if row % 2:
                         cell.set_facecolor("#292929")
