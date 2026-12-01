@@ -5,6 +5,7 @@ from matplotlib.patches import Patch
 import fastf1.plotting
 import streamlit as st
 from fastf1.ergast import Ergast
+import requests
 
 
 fastf1.logger.set_log_level('WARNING')
@@ -133,7 +134,7 @@ with title_col:
     )
     
 
-race_tab, qualifying_tab, drivers_standings_tab, constructors_standings_tab = st.tabs(["**Compare 2 drivers' races**", "**Compare 2 Drivers' qualifying**", "**View drivers' standings of any year**", "**View constructors' standings of any year**"])
+race_tab, qualifying_tab, drivers_standings_tab, constructors_standings_tab,tire_strategy_tab = st.tabs(["**Compare 2 drivers' races**", "**Compare 2 Drivers' qualifying**", "**View drivers' standings of any year**", "**View constructors' standings of any year**", "**Analyse tire strategy**"])
 
 #race tab
 
@@ -467,3 +468,29 @@ with constructors_standings_tab:
 
             st.pyplot(fig)
 
+with tire_strategy_tab:
+    __, input_col, _ = st.columns([1,3, 1])
+    with input_col:
+        year = st.number_input("Enter year", min_value=2023, max_value=2026, key="tire_strategy_year")
+        url_for_races = "https://api.openf1.org/v1/sessions"
+        #deets stands for details ofc
+        deets = {"year":year, "session_name":"Race"}
+
+        #this gets the deets about all races in the year provided
+        response = requests.get(url_for_races, params=deets)
+        data = response.json()
+
+        #this is to get session names(to display) and session keys(to get tire data)
+        race_options = {}
+        for race in data:
+            race_options[race["location"]] = race["session_key"]
+        selected_race = st.selectbox("Select a race", options=list(race_options.keys()))
+        analyze_button = st.button("Analyze Tire Strategy")
+
+        if analyze_button:
+            session_key = race_options[selected_race]
+            url_for_tires = "https://api.openf1.org/v1/stints"
+            tire_deets = {"session_key": session_key}
+            tire_response = requests.get(url_for_tires, params=tire_deets)
+            tire_data = tire_response.json()
+            st.write(tire_data)
