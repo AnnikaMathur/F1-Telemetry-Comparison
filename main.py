@@ -473,6 +473,7 @@ with tire_strategy_tab:
     with input_col:
         year = st.number_input("Enter year", min_value=2023, max_value=2026, key="tire_strategy_year")
         url_for_races = "https://api.openf1.org/v1/sessions"
+        url_for_drivers = "https://api.openf1.org/v1/drivers"
         #deets stands for details ofc
         deets = {"year":year, "session_name":"Race"}
 
@@ -485,7 +486,7 @@ with tire_strategy_tab:
         for race in data:
             race_options[race["location"]] = race["session_key"]
         selected_race = st.selectbox("Select a race", options=list(race_options.keys()))
-        analyze_button = st.button("Analyze Tire Strategy")
+        analyze_button = st.button("Analyze Tire Strategy", key = "analyze_tire_strategy")
 
         if analyze_button:
             session_key = race_options[selected_race]
@@ -493,4 +494,20 @@ with tire_strategy_tab:
             tire_deets = {"session_key": session_key}
             tire_response = requests.get(url_for_tires, params=tire_deets)
             tire_data = tire_response.json()
-            st.write(tire_data)
+            tire_dataframe = pd.DataFrame(tire_data)
+            #st.write(tire_dataframe)
+
+            driver_responses = requests.get(url_for_drivers, params={"session_key": session_key})
+            driver_data = driver_responses.json()
+
+            driver_codes = {}
+            for driver in driver_data:
+                driver_codes[driver["driver_number"]] = driver["name_acronym"]
+
+            #adding driver names and stint lengths to dataframe
+            tire_dataframe["driver"] = tire_dataframe["driver_number"].map(driver_codes)
+            tire_dataframe["stint_length"] = tire_dataframe["lap_end"] - tire_dataframe["lap_start"] + 1
+            st.dataframe(tire_dataframe)
+
+
+          
