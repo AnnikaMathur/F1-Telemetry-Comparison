@@ -105,7 +105,7 @@ def print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, tim
             return ['color: #999'] * len(row)
 
     styled = df.style.apply(color_rows, axis=1)
-    st.dataframe(styled, use_container_width=True)
+    st.dataframe(styled, use_container_width="stretch")
 
 def format_position(p):
     if pd.isna(p):
@@ -225,7 +225,7 @@ with race_tab:
         pit_patch_1 = Patch(color="#217D28", alpha=0.3, label=f'{driver_1} Pit Stop')
         pit_patch_2 = Patch(color="#c82f37", alpha=0.3, label=f'{driver_2} Pit Stop')
 
-        handles, labels = ax.get_legend_handles_labels()
+        handles, _ = ax.get_legend_handles_labels()
         ax.legend(handles=handles + [pit_patch_1, pit_patch_2])
         plt.suptitle(f"Race Comparison \n "
                 f"{session.event['EventName']} {session.event.year} Race")
@@ -234,15 +234,15 @@ with race_tab:
 
         #driver pics
         with col_left:
-            st.image(f"images/{driver_1}.png", use_container_width=True)
-            pass
+            st.image(f"images/{driver_1}.png", use_container_width="stretch")
+
                 
         with col_middle:
             st.pyplot(fig)
+            plt.close(fig)
                 
         with col_right:
-            pass
-            st.image(f"images/{driver_2}.png", use_container_width=True)
+            st.image(f"images/{driver_2}.png", use_container_width="stretch")
 
         
 #qualifying tab
@@ -334,14 +334,15 @@ with qualifying_tab:
                 col_left, col_middle, col_right = st.columns([1, 2, 1])
 
                 with col_left:
-                    st.image(f"images/{driver_1}.png", use_container_width=True)
-                
+                    st.image(f"images/{driver_1}.png", use_container_width= "stretch")
+
                 with col_middle:
                     print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences)
                     st.pyplot(fig)
+                    plt.close(fig)
                 
                 with col_right:
-                    st.image(f"images/{driver_2}.png", use_container_width=True)
+                    st.image(f"images/{driver_2}.png", use_container_width= "stretch")
 
 
 #standings tab
@@ -358,7 +359,7 @@ with drivers_standings_tab:
             #dataframe with all data
             df_raw = get_driver_standings(year_input)
             #dataframe with data we need
-            df = df_raw[["position","driverCode", "points","constructorNames"]]
+            df = df_raw[["position","driverCode", "points","constructorNames"]].copy()
             #columns for table
             columns = ["Position", "Driver", "Points", "Constructor"]
 
@@ -366,7 +367,7 @@ with drivers_standings_tab:
             df["position"] = df["position"].apply(format_position)
             df['points'] = df['points'].apply(lambda p: f"{p:g}")
             df['constructorNames'] = df['constructorNames'].apply(lambda names: ", ".join(names))
-            print(df)
+         
 
             #table obv
             fig, ax = plt.subplots(figsize=(8,6))
@@ -411,6 +412,7 @@ with drivers_standings_tab:
             tbl.scale(1, 1.6)
 
             st.pyplot(fig)
+            plt.close(fig)
 
 #constructors tab
 with constructors_standings_tab:    
@@ -424,9 +426,9 @@ with constructors_standings_tab:
         if get_standings_constructor:
 
             #dataframe with all data
-            df_raw = get_constructor_standings(year_input)
+            df_raw = get_constructor_standings(year_input_constructor)
             #dataframe with data we need
-            df = df_raw[["positionText","points","constructorName"]]
+            df = df_raw[["positionText","points","constructorName"]].copy()
             #columns for table
             columns = ["Position", "Points", "Constructor"]
 
@@ -475,6 +477,7 @@ with constructors_standings_tab:
             tbl.scale(1, 1.6)
 
             st.pyplot(fig)
+            plt.close(fig)
 
 with tire_strategy_tab:
     __, input_col, _ = st.columns([1,3, 1])
@@ -486,7 +489,7 @@ with tire_strategy_tab:
         deets = {"year":year, "session_name":"Race"}
 
         #this gets the deets about all races in the year provided
-        response = requests.get(url_for_races, params=deets)
+        response = requests.get(url_for_races, params=deets, timeout = 10)
         data = response.json()
 
         #this is to get session names(to display) and session keys(to get tire data)
@@ -498,14 +501,26 @@ with tire_strategy_tab:
 
     if analyze_button:
         session_key = race_options[selected_race]
+
+        #get tire data
         url_for_tires = "https://api.openf1.org/v1/stints"
         tire_deets = {"session_key": session_key}
-        tire_response = requests.get(url_for_tires, params=tire_deets)
+        tire_response = requests.get(url_for_tires, params=tire_deets, timeout=10)
         tire_data = tire_response.json()
 
+        #get race results to find out the order drivers finished in. this is used to order the bar graph
+        url_for_results = "https://api.openf1.org/v1/session_result"
+        result_response = requests.get(url_for_results, params={"session_key": session_key}, timeout=10)
+        result_data = result_response.json()
+ 
+       
 
+        #so that no angry red message on screen
         if tire_response.status_code != 200 or not isinstance(tire_data, list) or len(tire_data) == 0:
             st.warning("No tire data is available for this race.")
+            st.stop()
+        if result_response.status_code != 200 or not isinstance(result_data, list) or len(result_data) == 0:
+            st.warning("No race result data is available for this race.")
             st.stop()
 
         tire_dataframe = pd.DataFrame(tire_data)
@@ -516,13 +531,23 @@ with tire_strategy_tab:
         driver_codes = {}
         for driver in driver_data:
             driver_codes[driver["driver_number"]] = driver["name_acronym"]
+        
+        finishing_positions = {}
+        for result in result_data:
+            finishing_positions[result["driver_number"]] = result["position"]
+            # driver num : driver pos
+       
 
-        #adding driver names and stint lengths to dataframe
+        #adding driver names, stint lengths and finishing positions to dataframe
         tire_dataframe["driver"] = tire_dataframe["driver_number"].map(driver_codes)
         tire_dataframe["stint_length"] = tire_dataframe["lap_end"] - tire_dataframe["lap_start"] + 1
+        tire_dataframe["finish_position"] = tire_dataframe["driver_number"].map(finishing_positions)
+        tire_dataframe["finish_position"] = pd.to_numeric(tire_dataframe["finish_position"], errors="coerce")
 
         fig, ax = plt.subplots(figsize=(14, 8))
-        list_of_drivers = tire_dataframe["driver"].unique()
+        order = tire_dataframe[["driver", "finish_position"]].drop_duplicates()
+        order = order.sort_values("finish_position", na_position="last")
+        list_of_drivers = order["driver"].tolist()
 
         for driver in list_of_drivers:
             one = tire_dataframe[tire_dataframe["driver"] == driver]
@@ -542,3 +567,4 @@ with tire_strategy_tab:
         ax.legend(handles=legend_handles, title="Compound", loc = "lower right")
 
         st.pyplot(fig)
+        plt.close(fig)
