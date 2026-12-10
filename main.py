@@ -15,6 +15,14 @@ fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 st.set_page_config(layout="wide")
 
 
+compound_colours = {
+    "SOFT": "#e8002d",
+    "MEDIUM": "#ffd12e",
+    "HARD": "#f0f0f0",
+    "INTERMEDIATE": "#39b54a",
+    "WET": "#0067ad",
+}
+
 driver_1_list = []
 driver_2_list = []
 available_races = {2026:{"Bahrain Grand Prix":["Qualifying"],
@@ -488,26 +496,49 @@ with tire_strategy_tab:
         selected_race = st.selectbox("Select a race", options=list(race_options.keys()))
         analyze_button = st.button("Analyze Tire Strategy", key = "analyze_tire_strategy")
 
-        if analyze_button:
-            session_key = race_options[selected_race]
-            url_for_tires = "https://api.openf1.org/v1/stints"
-            tire_deets = {"session_key": session_key}
-            tire_response = requests.get(url_for_tires, params=tire_deets)
-            tire_data = tire_response.json()
-            tire_dataframe = pd.DataFrame(tire_data)
-            #st.write(tire_dataframe)
-
-            driver_responses = requests.get(url_for_drivers, params={"session_key": session_key})
-            driver_data = driver_responses.json()
-
-            driver_codes = {}
-            for driver in driver_data:
-                driver_codes[driver["driver_number"]] = driver["name_acronym"]
-
-            #adding driver names and stint lengths to dataframe
-            tire_dataframe["driver"] = tire_dataframe["driver_number"].map(driver_codes)
-            tire_dataframe["stint_length"] = tire_dataframe["lap_end"] - tire_dataframe["lap_start"] + 1
-            st.dataframe(tire_dataframe)
+    if analyze_button:
+        session_key = race_options[selected_race]
+        url_for_tires = "https://api.openf1.org/v1/stints"
+        tire_deets = {"session_key": session_key}
+        tire_response = requests.get(url_for_tires, params=tire_deets)
+        tire_data = tire_response.json()
 
 
-          
+        if tire_response.status_code != 200 or not isinstance(tire_data, list) or len(tire_data) == 0:
+            st.warning("No tire data is available for this race.")
+            st.stop()
+
+        tire_dataframe = pd.DataFrame(tire_data)
+
+        driver_responses = requests.get(url_for_drivers, params={"session_key": session_key})
+        driver_data = driver_responses.json()
+
+        driver_codes = {}
+        for driver in driver_data:
+            driver_codes[driver["driver_number"]] = driver["name_acronym"]
+
+        #adding driver names and stint lengths to dataframe
+        tire_dataframe["driver"] = tire_dataframe["driver_number"].map(driver_codes)
+        tire_dataframe["stint_length"] = tire_dataframe["lap_end"] - tire_dataframe["lap_start"] + 1
+
+        fig, ax = plt.subplots(figsize=(14, 8))
+        list_of_drivers = tire_dataframe["driver"].unique()
+
+        for driver in list_of_drivers:
+            one = tire_dataframe[tire_dataframe["driver"] == driver]
+
+            for index, stint in one.iterrows():
+                ax.barh(driver, stint["stint_length"], left=stint["lap_start"] - 1, color=compound_colours.get(stint["compound"], "grey"), edgecolor="#1e1e1e")
+
+        ax.invert_yaxis()
+        ax.set_ylabel("Drivers")
+        ax.set_xlabel("Lap Number")
+        ax.set_title(f"Tire Strategy Analysis for {selected_race} {year}")
+
+        #legend
+        legend_handles = []
+        for compound in tire_dataframe["compound"].unique():
+            legend_handles.append(Patch(facecolor=compound_colours.get(compound, "grey"), edgecolor="#1e1e1e", label=str(compound).title()))
+        ax.legend(handles=legend_handles, title="Compound", loc = "lower right")
+
+        st.pyplot(fig)
