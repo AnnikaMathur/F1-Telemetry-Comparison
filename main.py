@@ -6,9 +6,10 @@ import fastf1.plotting
 import streamlit as st
 from fastf1.ergast import Ergast
 import requests
-
+import os
 
 fastf1.logger.set_log_level('WARNING')
+os.makedirs("cache", exist_ok=True)
 fastf1.Cache.enable_cache('cache')
 fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 
