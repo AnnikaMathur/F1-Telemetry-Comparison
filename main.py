@@ -7,6 +7,7 @@ import streamlit as st
 from fastf1.ergast import Ergast
 import requests
 import os
+from matplotlib.ticker import FuncFormatter
 
 fastf1.logger.set_log_level('WARNING')
 os.makedirs("cache", exist_ok=True)
@@ -131,7 +132,64 @@ def get_driver_standings(year):
 def get_constructor_standings(year):
     ergast = Ergast()                                   
     standings = ergast.get_constructor_standings(season=year, round="last")
-    return standings.content[0]                 
+    return standings.content[0]  
+               
+@st.cache_data(ttl=300)
+def get_race_options(year, session_name):
+    response = requests.get("https://api.openf1.org/v1/sessions", params={"year": year, "session_name": session_name}, timeout=10)
+    data = response.json()
+
+    if response.status_code != 200 or not isinstance(data, list) or len(data) == 0:
+        return {}
+
+    race_options = {}
+    for race in data:
+        race_options[race["location"]] = race["session_key"]
+    return race_options
+
+
+@st.cache_data(ttl=300)
+def get_drivers(session_key):
+    response = requests.get("https://api.openf1.org/v1/drivers", params={"session_key": session_key}, timeout=10)
+    drivers = response.json()
+
+    if response.status_code != 200 or not isinstance(drivers, list) or len(drivers) == 0:
+        return {}
+
+    dict_of_drivers = {}
+    for driver in drivers:
+        dict_of_drivers[driver["driver_number"]] = driver["name_acronym"]
+    return dict_of_drivers
+
+@st.cache_data(ttl=300)
+def get_laps(session_key, driver_number):
+    response = requests.get("https://api.openf1.org/v1/laps", params={"session_key": session_key, "driver_number": driver_number}, timeout=10)
+    data = response.json()
+
+    if response.status_code != 200 or not isinstance(data, list) or len(data) == 0:
+        return None
+    return pd.DataFrame(data)
+
+
+@st.cache_data(ttl=300)
+def get_pit_laps(session_key, driver_number):
+    response = requests.get("https://api.openf1.org/v1/pit", params={"session_key": session_key, "driver_number": driver_number}, timeout=10)
+    data = response.json()
+
+    if response.status_code != 200 or not isinstance(data, list):
+        return []
+
+    pit_laps = []
+    for stop in data:
+        if "lap_number" not in stop:
+            continue
+        pit_laps.append(stop["lap_number"])
+
+    return pit_laps
+
+
+def format_lap_axis(value, position):
+    return format_laptime(value)
 
 
 
@@ -152,84 +210,83 @@ with race_tab:
     __,input_col, _ = st.columns([1,3, 1])
 
     with input_col:
-        action = "Race"
 
-        # user selects year
-        year = st.selectbox("Year", list(available_races.keys()), key = "race_year")
-        
-        #user selects race - the available_races dictionary is searched to find suitable sessions which have data for races
-        list_of_options = []
-        for available_race in available_races[year].keys():
-            if action in available_races[year][available_race]:
-                list_of_options.append(available_race)
-        race_input = st.selectbox("Race", list_of_options, key="race_race")
+        year_race = st.number_input("Enter year", min_value=2023, max_value=2026, key="race_tab_year")
 
-        # user selects drivers
-        col1, col2 = st.columns(2)
-        with col1:
-            driver_1 = st.text_input("Driver 1 (e.g. VER)")
-        with col2:
-            driver_2 = st.text_input("Driver 2 (e.g. NOR)")
-        
-        compare_clicked = st.button("Compare")
+        race_options = get_race_options(year_race, "Race")
+
+        if not race_options:
+            st.warning("No races found for this year.")
+
+        else:
+            selected_race = st.selectbox("Select a race", options=list(race_options.keys()), key="race_tab_selected_race")
+            session_key = race_options[selected_race]
+
+            drivers = get_drivers(session_key)
+
+            if not drivers:
+                st.warning("No drivers found for this race.")
+            else:
+                # the laps request needs a driver number not name
+                number_for_code = {}
+                for number, code in drivers.items():
+                    number_for_code[code] = number
+
+                codes = sorted(drivers.values())
+
+                col1, col2 = st.columns(2)
+                with col1:
+                    driver_1 = st.selectbox("Driver 1", options=codes, key="race_driver_1")
+                with col2:
+                    driver_2 = st.selectbox("Driver 2", options=codes,
+                                            index=1 if len(codes) > 1 else 0, key="race_driver_2")
+
+                same_driver = driver_1 == driver_2
+                if same_driver:
+                    st.warning("Pick two different drivers.")
+
+                compare_clicked = st.button("Compare", key="race_compare", disabled=same_driver)
+
 
     if compare_clicked:
+        number1 = number_for_code[driver_1]
+        number2 = number_for_code[driver_2]
+        
+        with st.spinner(f"Loading {selected_race} {year_race} race data..."):
+            laps1 = get_laps(session_key, number1)
+            laps2 = get_laps(session_key, number2)
+            pit_laps1 = get_pit_laps(session_key, number1)
+            pit_laps2 = get_pit_laps(session_key, number2)
 
-        with st.spinner(f"Loading {race_input} {year} race data..."):
-            session = load_session_data(year, race_input, 'R')
+        if laps1 is None or laps2 is None:
+            st.warning("No lap data found for one or both drivers.")
+        else:
 
-        #loads driver's laps
-        driver1_laps = session.laps.pick_drivers(driver_1)
-        driver2_laps = session.laps.pick_drivers(driver_2)
-        #loads driver's pit stops
-        driver1_pit_laps = driver1_laps[driver1_laps['PitInTime'].notna()]
-        driver2_pit_laps = driver2_laps[driver2_laps['PitInTime'].notna()]
-            
-        fig, ax = plt.subplots(figsize=(14, 6))
+            fig,ax = plt.subplots(figsize=(14, 6))
+            ax.plot(laps1["lap_number"], laps1["lap_duration"], color='#0db81b', label=driver_1)
+            ax.plot(laps2["lap_number"], laps2["lap_duration"], color='#b80d16', label=driver_2)
 
-        #gets laptime for each driver
-        lap_seconds_driver1 = driver1_laps["LapTime"]
-        lap_seconds_driver2 = driver2_laps["LapTime"]
+            #plot pit stops
+            for pit_lap in pit_laps1:
+                ax.axvline(x=pit_lap, color="#104D15", linestyle='--')
+                ax.axvline(x=pit_lap + 1, color="#104D15", linestyle='--')
+                ax.axvspan(xmin=pit_lap, xmax=pit_lap + 1, color="#217D28", alpha=0.3)
 
-        #plots lap num vs lap time
-        ax.plot(driver1_laps['LapNumber'], lap_seconds_driver1, color='#0db81b', label=driver_1)
-        ax.plot(driver2_laps['LapNumber'], lap_seconds_driver2, color='#b80d16', label=driver_2)
+            for pit_lap in pit_laps2:
+                ax.axvline(x=pit_lap, color="#c82f37", linestyle='--')
+                ax.axvline(x=pit_lap + 1, color="#c82f37", linestyle='--')
+                ax.axvspan(xmin=pit_lap, xmax=pit_lap + 1, color="#c82f37", alpha=0.3)
 
-        #plots driver 1 pit stop
-        for index, pit_lap in driver1_pit_laps.iterrows():
-            ax.axvline(x=int(pit_lap['LapNumber']), color="#104D15", linestyle='--')
-            
-            pos = driver1_laps.index.get_loc(index)  
-            if pos + 1 < len(driver1_laps): 
-                next_lap_1 = driver1_laps.iloc[pos + 1]
-                ax.axvline(x=int(next_lap_1['LapNumber']), color="#104D15", linestyle='--')
-                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_1['LapNumber']), color="#217D28", alpha=0.3)
-            else:
-                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(pit_lap['LapNumber']) + 1, color="#217D28", alpha=0.3)
+            ax.set_xlabel('Lap Number')
+            ax.set_ylabel('Lap Time')
+            ax.yaxis.set_major_formatter(FuncFormatter(format_lap_axis))
+            pit_patch_1 = Patch(color="#217D28", alpha=0.3, label=f'{driver_1} Pit Stop')
+            pit_patch_2 = Patch(color="#c82f37", alpha=0.3, label=f'{driver_2} Pit Stop')
 
-        #plots driver 2 pit stop
-        for index, pit_lap in driver2_pit_laps.iterrows():
-            ax.axvline(x=int(pit_lap['LapNumber']), color="#c82f37", linestyle='--')
-            
-            pos = driver2_laps.index.get_loc(index)
-            if pos + 1 < len(driver2_laps):
-                next_lap_2 = driver2_laps.iloc[pos + 1]
-                ax.axvline(x=int(next_lap_2['LapNumber']), color="#c82f37", linestyle='--')
-                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(next_lap_2['LapNumber']), color="#c82f37", alpha=0.3)
-            else:
-                plt.axvspan(xmin=int(pit_lap['LapNumber']), xmax=int(pit_lap['LapNumber']) + 1, color="#c82f37", alpha=0.3)
-            
+            handles, _ = ax.get_legend_handles_labels()
+            ax.legend(handles=handles + [pit_patch_1, pit_patch_2])
+            fig.suptitle(f"Race Comparison \n {selected_race} {year_race} Race")
 
-            
-        ax.set_xlabel('Lap Number')
-        ax.set_ylabel('Lap Time')
-        pit_patch_1 = Patch(color="#217D28", alpha=0.3, label=f'{driver_1} Pit Stop')
-        pit_patch_2 = Patch(color="#c82f37", alpha=0.3, label=f'{driver_2} Pit Stop')
-
-        handles, _ = ax.get_legend_handles_labels()
-        ax.legend(handles=handles + [pit_patch_1, pit_patch_2])
-        plt.suptitle(f"Race Comparison \n "
-                f"{session.event['EventName']} {session.event.year} Race")
             
         col_left, col_middle, col_right = st.columns([1, 4, 1])
 
@@ -502,6 +559,7 @@ with tire_strategy_tab:
 
     if analyze_button:
         session_key = race_options[selected_race]
+        
 
         #get tire data
         url_for_tires = "https://api.openf1.org/v1/stints"
