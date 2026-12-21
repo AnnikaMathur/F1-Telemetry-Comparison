@@ -10,8 +10,6 @@ import os
 from matplotlib.ticker import FuncFormatter
 
 fastf1.logger.set_log_level('WARNING')
-os.makedirs("cache", exist_ok=True)
-fastf1.Cache.enable_cache('cache')
 fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 
 st.set_page_config(layout="wide")
@@ -116,12 +114,6 @@ def format_position(p):
         return(str(int(p)))
 
 
-@st.cache_data
-def load_session_data(year, race_input, session_type):
-    session = fastf1.get_session(year, race_input, session_type)
-    session.load(weather=False, messages=False)
-    return session
-
 @st.cache_data(ttl=3600)
 def get_driver_standings(year):
     ergast = Ergast()                                   
@@ -191,6 +183,25 @@ def get_pit_laps(session_key, driver_number):
 def format_lap_axis(value, position):
     return format_laptime(value)
 
+def telemetry_graph(session_key, driver_number, driver_fastest_lap_df, driver_fast_lap_seconds):
+    response_telemetry_driver = requests.get("https://api.openf1.org/v1/car_data",
+                        params={"session_key": session_key, "driver_number": driver_number},
+                        timeout=30)
+
+    data_telemetry_driver = response_telemetry_driver.json()
+    tel_driver = pd.DataFrame(data_telemetry_driver)
+    tel_driver["date"] = pd.to_datetime(tel_driver["date"], format="ISO8601", utc=True)
+    start_of_lap_driver = pd.to_datetime(driver_fastest_lap_df["date_start"], format="ISO8601", utc=True)
+    end_of_lap_driver = start_of_lap_driver + pd.to_timedelta(driver_fast_lap_seconds, unit='s')
+
+    matching_rows = []
+    for index, row in tel_driver.iterrows():
+        if start_of_lap_driver <= row["date"] <= end_of_lap_driver:
+                matching_rows.append(row)
+
+    lap_tel = pd.DataFrame(matching_rows)
+    return lap_tel
+
 
 
 __, title_col, _ = st.columns([1, 3, 1])
@@ -212,7 +223,7 @@ with race_tab:
     with input_col:
 
         year_race = st.number_input("Enter year", min_value=2023, max_value=2026, key="race_tab_year")
-
+        compare_clicked = False
         race_options = get_race_options(year_race, "Race")
 
         if not race_options:
@@ -288,118 +299,144 @@ with race_tab:
             fig.suptitle(f"Race Comparison \n {selected_race} {year_race} Race")
 
             
-        col_left, col_middle, col_right = st.columns([1, 4, 1])
+            col_left, col_middle, col_right = st.columns([1, 4, 1])
 
-        #driver pics
-        with col_left:
-            st.image(f"images/{driver_1}.png", use_container_width="stretch")
+            #driver pics
+            with col_left:
+                if os.path.exists(f"images/{driver_1}.png"):
+                    st.image(f"images/{driver_1}.png", use_container_width="stretch")
 
+            with col_middle:
+                st.pyplot(fig)
+                plt.close(fig)
                 
-        with col_middle:
-            st.pyplot(fig)
-            plt.close(fig)
-                
-        with col_right:
-            st.image(f"images/{driver_2}.png", use_container_width="stretch")
+            with col_right:
+                if os.path.exists(f"images/{driver_2}.png"):
+                    st.image(f"images/{driver_2}.png", use_container_width="stretch")
 
-        
 #qualifying tab
 
 with qualifying_tab:
-
     __,input_col, _ = st.columns([1,3, 1])
 
     with input_col:
-        action = "Qualifying"
 
-        # user selects year
-        valid_session = list(available_races.keys())
-        valid_session.remove(2023)
-        year_quali = st.selectbox("Year", valid_session, key="quali_year")
+        year_quali = st.number_input("Enter year", min_value=2023, max_value=2026, key="qualifying_tab_year")
+        compare_clicked = False
+        race_options = get_race_options(year_quali, "Qualifying")
 
-        #user selects race - the available_races dictionary is searched to find suitable sessions which have data for qualifying
-        list_of_options = []
-        for available_race in available_races[year_quali].keys():
-            if action in available_races[year_quali][available_race]:
-                list_of_options.append(available_race)
-        race_input_quali = st.selectbox("Race", list_of_options, key = "quali_race")
+        if not race_options:
+            st.warning("No races found for this year.")
 
-        # user selects drivers
-        col1, col2 = st.columns(2)
-        with col1:
-            driver_1 = st.text_input("Driver 1 (e.g. VER)", key="qual_driver_1")
-        with col2:
-            driver_2 = st.text_input("Driver 2 (e.g. NOR)", key="qual_driver_2")
-        
-        compare_clicked = st.button("Compare", key="qual_compare")
-        
+        else:
+            selected_quali = st.selectbox("Select a race", options=list(race_options.keys()), key="qualifying_tab_selected_race")
+            session_key = race_options[selected_quali]
+
+            drivers = get_drivers(session_key)
+
+            if not drivers:
+                st.warning("No drivers found for this race.")
+            else:
+                number_for_code = {}
+                for number, code in drivers.items():
+                    number_for_code[code] = number
+
+                codes = sorted(drivers.values())
+
+                col1, col2 = st.columns(2)
+                with col1:
+                    driver_1 = st.selectbox("Driver 1", options=codes, key="quali_driver_1")
+                with col2:
+                    driver_2 = st.selectbox("Driver 2", options=codes,
+                                            index=1 if len(codes) > 1 else 0, key="quali_driver_2")
+                    
+                driver1_number = number_for_code[driver_1]
+                driver2_number = number_for_code[driver_2]
+
+                same_driver = driver_1 == driver_2
+                if same_driver:
+                    st.warning("Pick two different drivers.")
+
+                compare_clicked = st.button("Compare", key="quali_compare", disabled=same_driver)
 
 
 
 
     if compare_clicked:
 
-        if action == 'Qualifying':
 
-            with st.spinner(f"Loading {race_input_quali} {year_quali} qualifying data..."):
-                session = load_session_data(year_quali, race_input_quali, 'Q')
+        with st.spinner(f"Loading {selected_quali} {year_quali} qualifying data..."):
+            laps_driver_1 = get_laps(session_key, driver1_number)
+            laps_driver_2 = get_laps(session_key, driver2_number)
 
-            driver1_laps = session.laps.pick_drivers(driver_1)
-            driver2_laps = session.laps.pick_drivers(driver_2)
+        if laps_driver_1 is None:
+            st.error(f"No data found for driver code: '{driver_1}'.")
 
-            if len(driver1_laps) == 0:
-                st.text(f"No data found for driver code: '{driver_1}'. Check spelling or year.")
+        elif laps_driver_2 is None:
+            st.error(f"No data found for driver code: '{driver_2}'.")
 
-            elif len(driver2_laps) == 0:
-                st.text(f"No data found for driver code: '{driver_2}'. Check spelling or year.")
+        else:
 
-            else:
+            #time difference table
+            valid_driver_1 = laps_driver_1[laps_driver_1["lap_duration"].notna()]
+            valid_driver_2 = laps_driver_2[laps_driver_2["lap_duration"].notna()]
 
-                driver1_fastest_lap = driver1_laps.pick_fastest()
-                driver1_fast_lap = driver1_fastest_lap['LapTime'].total_seconds()
-                driver1_fast_lap_formatted = format_laptime(driver1_fast_lap)
-                driver1_sector1 = driver1_fastest_lap['Sector1Time'].total_seconds()
-                driver1_sector2 = driver1_fastest_lap['Sector2Time'].total_seconds()
-                driver1_sector3 = driver1_fastest_lap['Sector3Time'].total_seconds()
+            driver1_fastest_lap_df = valid_driver_1.loc[valid_driver_1["lap_duration"].idxmin()]
+            driver1_fast_lap_seconds = driver1_fastest_lap_df["lap_duration"]
+            driver1_sector1 = driver1_fastest_lap_df['duration_sector_1']
+            driver1_sector2 = driver1_fastest_lap_df['duration_sector_2']
+            driver1_sector3 = driver1_fastest_lap_df['duration_sector_3']
 
-                driver2_fastest_lap = driver2_laps.pick_fastest()
-                driver2_fast_lap = driver2_fastest_lap['LapTime'].total_seconds()
-                driver2_fast_lap_formatted = format_laptime(driver2_fast_lap)
-                driver2_sector1 = driver2_fastest_lap['Sector1Time'].total_seconds()
-                driver2_sector2 = driver2_fastest_lap['Sector2Time'].total_seconds()
-                driver2_sector3 = driver2_fastest_lap['Sector3Time'].total_seconds()
+            
+            driver2_fastest_lap_df = valid_driver_2.loc[valid_driver_2["lap_duration"].idxmin()]
+            driver2_fast_lap_seconds = driver2_fastest_lap_df["lap_duration"]
+            driver2_sector1 = driver2_fastest_lap_df['duration_sector_1']
+            driver2_sector2 = driver2_fastest_lap_df['duration_sector_2']
+            driver2_sector3 = driver2_fastest_lap_df['duration_sector_3']
 
-                driver_1_list = [driver1_fast_lap, driver1_sector1, driver1_sector2, driver1_sector3]
-                driver_2_list = [driver2_fast_lap, driver2_sector1, driver2_sector2, driver2_sector3]
+            driver_1_list = [driver1_fast_lap_seconds, driver1_sector1, driver1_sector2, driver1_sector3]
+            driver_2_list = [driver2_fast_lap_seconds, driver2_sector1, driver2_sector2, driver2_sector3]
 
 
-                time_differences = compare_lap_times(driver_1_list, driver_2_list)
+            time_differences = compare_lap_times(driver_1_list, driver_2_list)
+
+            #telemetry graph
+
         
-                
+            lap_tel_driver1 = telemetry_graph(session_key, driver1_number, driver1_fastest_lap_df, driver1_fast_lap_seconds)
+            lap_tel_driver1["lap_delta_time"] = lap_tel_driver1["date"].diff().dt.total_seconds().fillna(0)
+            lap_tel_driver1["distance"] = (lap_tel_driver1["speed"] / 3.6 * lap_tel_driver1["lap_delta_time"]).cumsum()
 
-                driver1_tel = driver1_fastest_lap.get_car_data().add_distance()
-                driver2_tel = driver2_fastest_lap.get_car_data().add_distance()
-                fig, ax = plt.subplots()
-                ax.plot(driver1_tel['Distance'], driver1_tel['Speed'], color='#0db81b', label=driver_1)
-                ax.plot(driver2_tel['Distance'], driver2_tel['Speed'], color='#b80d16', label=driver_2)
+            lap_tel_driver2 = telemetry_graph(session_key, driver2_number, driver2_fastest_lap_df, driver2_fast_lap_seconds)
+            lap_tel_driver2["lap_delta_time"] = lap_tel_driver2["date"].diff().dt.total_seconds().fillna(0)
+            lap_tel_driver2["distance"] = (lap_tel_driver2["speed"] / 3.6 * lap_tel_driver2["lap_delta_time"]).cumsum()
 
-                ax.set_xlabel('Distance in m')
-                ax.set_ylabel('Speed in km/h')
-                ax.legend()
-                plt.suptitle(f"Fastest Lap Comparison \n "
-                            f"{session.event['EventName']} {session.event.year} Qualifying")
 
-                col_left, col_middle, col_right = st.columns([1, 2, 1])
+            fig, ax = plt.subplots()
+            plt.plot(lap_tel_driver1["distance"], lap_tel_driver1["speed"], color='#0db81b', label=driver_1)
+            plt.plot(lap_tel_driver2["distance"], lap_tel_driver2["speed"], color='#db3a0b', label=driver_2)
 
-                with col_left:
+            ax.set_xlabel('Distance in m')
+            ax.set_ylabel('Speed in km/h')
+            ax.legend()
+            plt.suptitle(f"Fastest Lap Comparison \n "
+                        f"{selected_quali} {year_quali} Qualifying")
+
+
+            col_left, col_middle, col_right = st.columns([1, 2, 1])
+
+            with col_left:
+                if os.path.exists(f"images/{driver_1}.png"):
                     st.image(f"images/{driver_1}.png", use_container_width= "stretch")
 
-                with col_middle:
-                    print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences)
-                    st.pyplot(fig)
-                    plt.close(fig)
+            with col_middle:
+                print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, time_differences)
+                st.pyplot(fig)
+                plt.close(fig)
                 
-                with col_right:
+            
+            with col_right:
+                if os.path.exists(f"images/{driver_2}.png"):
                     st.image(f"images/{driver_2}.png", use_container_width= "stretch")
 
 
