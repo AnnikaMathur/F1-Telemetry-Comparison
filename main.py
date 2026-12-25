@@ -547,28 +547,18 @@ with tire_strategy_tab:
     __, input_col, _ = st.columns([1,3, 1])
     with input_col:
         year = st.number_input("Enter year", min_value=2023, max_value=2026, key="tire_strategy_year")
-        url_for_races = "https://api.openf1.org/v1/sessions"
         url_for_drivers = "https://api.openf1.org/v1/drivers"
-        #deets stands for details ofc
-        deets = {"year":year, "session_name":"Race"}
 
-        #this gets the deets about all races in the year provided
-        response = requests.get(url_for_races, params=deets, timeout = 10)
-        data = response.json()
-
-        #this is to get session names(to display) and session keys(to get tire data)
-        race_options = {}
-        if response.status_code == 200 and isinstance(data, list):
-            for race in data:
-                race_options[race["location"]] = race["session_key"]
+        #this gets the race names(to display) and session keys(to get tire data)
+        race_options = get_race_options(year, "Race")
 
         if not race_options:
-            st.warning("Couldn't load races. Please try again in a minute.")
-            
-        selected_race = st.selectbox("Select a race", options=list(race_options.keys()))
-        analyze_button = st.button("Analyze Tire Strategy", key = "analyze_tire_strategy")
+            st.warning("Couldn't load races. Please try again in a few minutes.")
 
-    if analyze_button:
+        selected_race = st.selectbox("Select a race", options=list(race_options.keys()))
+        analyze_button = st.button("Analyze Tire Strategy", key = "analyze_tire_strategy", disabled=not race_options)
+
+    if analyze_button and selected_race:
         session_key = race_options[selected_race]
         
 
