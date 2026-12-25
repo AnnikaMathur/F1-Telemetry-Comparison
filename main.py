@@ -25,37 +25,6 @@ compound_colours = {
 
 driver_1_list = []
 driver_2_list = []
-available_races = {2026:{"Bahrain Grand Prix":["Qualifying"],
-                         "Italian Grand Prix":["Qualifying"],
-                         "Hungarian Grand Prix":["Race", "Qualifying"],
-                         "Belgian Grand Prix":["Race", "Qualifying"],
-                         "British Grand Prix":["Race", "Qualifying"],
-                         "Austrian Grand Prix":["Qualifying"],
-                         "Monaco Grand Prix":["Race", "Qualifying"],
-                         "Canadian Grand Prix":["Qualifying"],
-                         "Australian Grand Prix":["Qualifying"]
-                         },
-                         
-                   2025:{"Abu Dhabi Grand Prix": ["Race"],
-                         "Hungarian Grand Prix": ["Race"],
-                         "British Grand Prix": ["Qualifying"],
-                         "Monaco Grand Prix": ["Race", "Qualifying"]
-                         },
-
-                   2024:{"British Grand Prix": ["Race", "Qualifying"],
-                         "Monaco Grand Prix": ["Race", "Qualifying"]
-                         },
-
-                   2023:{"Azerbaijan Grand Prix": ["Race"]},
-
-                   2022:{"Abu Dhabi Grand Prix": ["Race"],
-                         "Monaco Grand Prix": ["Qualifying"]
-                         },
-
-                   2021:{"British Grand Prix": ["Race", "Qualifying"],
-                         "Monaco Grand Prix": ["Qualifying"]
-                         }
-                   }
 
 
 #define functions
@@ -105,7 +74,7 @@ def print_comparison_table(driver_1, driver_2, driver_1_list, driver_2_list, tim
             return ['color: #999'] * len(row)
 
     styled = df.style.apply(color_rows, axis=1)
-    st.dataframe(styled, use_container_width="stretch")
+    st.dataframe(styled, width="stretch")
 
 def format_position(p):
     if pd.isna(p):
@@ -304,7 +273,7 @@ with race_tab:
             #driver pics
             with col_left:
                 if os.path.exists(f"images/{driver_1}.png"):
-                    st.image(f"images/{driver_1}.png", use_container_width="stretch")
+                    st.image(f"images/{driver_1}.png", width="stretch")
 
             with col_middle:
                 st.pyplot(fig)
@@ -312,7 +281,7 @@ with race_tab:
                 
             with col_right:
                 if os.path.exists(f"images/{driver_2}.png"):
-                    st.image(f"images/{driver_2}.png", use_container_width="stretch")
+                    st.image(f"images/{driver_2}.png", width="stretch")
 
 #qualifying tab
 
@@ -589,8 +558,13 @@ with tire_strategy_tab:
 
         #this is to get session names(to display) and session keys(to get tire data)
         race_options = {}
-        for race in data:
-            race_options[race["location"]] = race["session_key"]
+        if response.status_code == 200 and isinstance(data, list):
+            for race in data:
+                race_options[race["location"]] = race["session_key"]
+
+        if not race_options:
+            st.warning("Couldn't load races. Please try again in a minute.")
+            
         selected_race = st.selectbox("Select a race", options=list(race_options.keys()))
         analyze_button = st.button("Analyze Tire Strategy", key = "analyze_tire_strategy")
 
