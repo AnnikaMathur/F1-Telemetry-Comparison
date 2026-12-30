@@ -8,6 +8,7 @@ from fastf1.ergast import Ergast
 import requests
 import os
 from matplotlib.ticker import FuncFormatter
+import time
 
 fastf1.logger.set_log_level('WARNING')
 fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
@@ -112,6 +113,10 @@ def get_race_options(year, session_name):
 @st.cache_data(ttl=300)
 def get_drivers(session_key):
     response = requests.get("https://api.openf1.org/v1/drivers", params={"session_key": session_key}, timeout=10)
+    if response.status_code == 429:  # too many requests, so wait and try once more
+        time.sleep(1)
+        response = requests.get("https://api.openf1.org/v1/drivers", params={"session_key": session_key}, timeout=10)
+        
     drivers = response.json()
 
     if response.status_code != 200 or not isinstance(drivers, list) or len(drivers) == 0:
