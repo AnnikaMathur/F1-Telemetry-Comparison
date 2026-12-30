@@ -113,10 +113,10 @@ def get_race_options(year, session_name):
 @st.cache_data(ttl=300)
 def get_drivers(session_key):
     response = requests.get("https://api.openf1.org/v1/drivers", params={"session_key": session_key}, timeout=10)
-    if response.status_code == 429:  # too many requests, so wait and try once more
+    if response.status_code == 429:  
         time.sleep(1)
         response = requests.get("https://api.openf1.org/v1/drivers", params={"session_key": session_key}, timeout=10)
-        
+
     drivers = response.json()
 
     if response.status_code != 200 or not isinstance(drivers, list) or len(drivers) == 0:
@@ -186,7 +186,7 @@ with title_col:
     )
     
 
-race_tab, qualifying_tab, drivers_standings_tab, constructors_standings_tab,tire_strategy_tab = st.tabs(["**Compare 2 drivers' races**", "**Compare 2 Drivers' qualifying**", "**View drivers' standings of any year**", "**View constructors' standings of any year**", "**Analyse tire strategy**"])
+race_tab, qualifying_tab, drivers_standings_tab, constructors_standings_tab,tire_strategy_tab = st.tabs(["**Drivers' races**", "**Drivers' qualifying**", "**Drivers' standings**", "**Constructors' standingsr**", "**Analyse tire strategy**"])
 
 #race tab
 
